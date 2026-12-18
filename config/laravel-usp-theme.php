@@ -28,15 +28,25 @@ $menu = [
             [
                 'text' => 'Relatório carga horária acumulada',
                 'url'  => 'graduacao/relatorio/carga-acumulada',
-                'can'  => 'relatorio-cgahoralu',
+                'can'  => 'relatorio',
             ],
             [
                 'text' => 'Quadro horários de aula',
                 'url'  => 'graduacao/horarios',
-                'can'  => 'relatorios',
+                'can'  => 'relatorios-depto',
+            ],
+            [
+                'text' => 'Relatório encerramentos de matrícula',
+                'url'  => 'graduacao/relatorio/encerramento-matricula',
+                'can'  => 'relatorio',
+            ],
+            [
+                'text' => 'Relatório transferências',
+                'url'  => 'graduacao/relatorio/transferencias',
+                'can'  => 'relatorio',
             ],
         ],
-        'can'  => 'relatorios',
+        'can'  => 'relatorios-depto',
     ],
     [
         'text' => 'Relatórios alunos',
@@ -44,35 +54,30 @@ $menu = [
             [
                 'text' => 'Relatório grade horária',
                 'url'  => 'graduacao/relatorio/gradehoraria',
-                'can'  => 'relatorios',
+                'can'  => 'relatorio',
             ],
             [
                 'text' => 'Relatório alunos PEC-G',
                 'url'  => 'graduacao/relatorio_pecg',
-                'can'  => 'datagrad',
-            ],
-            [
-                'text' => 'Relatório encerramentos de matrícula',
-                'url'  => 'graduacao/relatorio/encerramento-matricula',
-                'can'  => 'relatorios',
+                'can'  => 'relatorio',
             ],
             [
                 'text' => 'Relatório ENADE - Alunos participantes',
                 'url'  => 'graduacao/relatorio/enade',
-                'can'  => 'relatorios',
+                'can'  => 'relatorio',
             ],
             [
                 'text' => 'Relatório Artigo 76 - Baixo rendimento',
                 'url'  => 'graduacao/relatorio/baixo-rendimento',
-                'can'  => 'datagrad',
+                'can'  => 'relatorio',
             ],
             [
                 'text' => 'Relatório Artigo 76 - Prazo máximo',
                 'url'  => 'graduacao/relatorio/prazo-maximo',
-                'can'  => 'datagrad',
+                'can'  => 'relatorio',
             ],
         ],
-        'can'  => 'relatorios',
+        'can'  => 'relatorio',
     ],
     [
         'text' => 'Estatísticas',

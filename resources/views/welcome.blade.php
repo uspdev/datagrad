@@ -73,7 +73,7 @@
             @endcan
 
             {{-- BLOCK: Relatórios cursos --}}
-            @can('relatorios')
+            @can('relatorios-depto')
             <div class="col-md-4 mb-4">
                 <div class="card h-100 border shadow-sm rounded-lg overflow-hidden card-eesc">
                     <div class="card-header d-flex justify-content-between align-items-center py-3" style="background-color: #dbe2f0; color: #003366; border-bottom: 1px solid #c3d0e8;">
@@ -82,7 +82,7 @@
                     </div>
                     <div class="card-body bg-white">
                         <ul class="list-group list-group-flush">
-                            @can('relatorio-cgahoralu')
+                            @can('relatorio')
                             <li class="list-group-item border-0 px-0 py-2">
                                 <a href="{{ url('graduacao/relatorio/carga-acumulada') }}" class="card-link-item text-decoration-none d-flex align-items-center">
                                     <i class="far fa-file-alt mr-2 fa-lg icon-eesc"></i>
@@ -90,11 +90,27 @@
                                 </a>
                             </li>
                             @endcan
-                            @can('relatorios')
+                            @can('relatorios-depto')
                             <li class="list-group-item border-0 px-0 py-2">
                                 <a href="{{ url('graduacao/horarios') }}" class="card-link-item text-decoration-none d-flex align-items-center">
                                     <i class="far fa-clock mr-2 fa-lg icon-eesc"></i>
                                     <span>Quadro horários de aula</span>
+                                </a>
+                            </li>
+                            @endcan
+                            @can('relatorio')
+                            <li class="list-group-item border-0 px-0 py-2">
+                                <a href="{{ url('graduacao/relatorio/encerramento-matricula') }}" class="card-link-item text-decoration-none d-flex align-items-center">
+                                    <i class="fas fa-user-times mr-2 fa-lg icon-eesc"></i>
+                                    <span>Relatório encerramentos de matrícula</span>
+                                </a>
+                            </li>
+                            @endcan
+                            @can('relatorio')
+                            <li class="list-group-item border-0 px-0 py-2">
+                                <a href="{{ url('graduacao/relatorio/transferencias') }}" class="card-link-item text-decoration-none d-flex align-items-center">
+                                    <i class="fas fa-exchange-alt mr-2 fa-lg icon-eesc"></i>
+                                    <span>Relatório transferências</span>
                                 </a>
                             </li>
                             @endcan
@@ -105,7 +121,7 @@
             @endcan
 
             {{-- BLOCK: Relatórios alunos --}}
-            @can('relatorios')
+            @can('relatorio')
             <div class="col-md-4 mb-4">
                 <div class="card h-100 border shadow-sm rounded-lg overflow-hidden card-eesc">
                     <div class="card-header d-flex justify-content-between align-items-center py-3" style="background-color: #dbe2f0; color: #003366; border-bottom: 1px solid #c3d0e8;">
@@ -114,7 +130,7 @@
                     </div>
                     <div class="card-body bg-white">
                         <ul class="list-group list-group-flush">
-                            @can('relatorios')
+                            @can('relatorio')
                             <li class="list-group-item border-0 px-0 py-2">
                                 <a href="{{ url('graduacao/relatorio/gradehoraria') }}" class="card-link-item text-decoration-none d-flex align-items-center">
                                     <i class="fas fa-id-card mr-2 fa-lg icon-eesc"></i>
@@ -122,7 +138,7 @@
                                 </a>
                             </li>
                             @endcan
-                            @can('datagrad')
+                            @can('relatorio')
                             <li class="list-group-item border-0 px-0 py-2">
                                 <a href="{{ url('graduacao/relatorio_pecg') }}" class="card-link-item text-decoration-none d-flex align-items-center">
                                     <i class="fas fa-globe-americas mr-2 fa-lg icon-eesc"></i>
@@ -130,15 +146,7 @@
                                 </a>
                             </li>
                             @endcan
-                            @can('relatorios')
-                            <li class="list-group-item border-0 px-0 py-2">
-                                <a href="{{ url('graduacao/relatorio/encerramento-matricula') }}" class="card-link-item text-decoration-none d-flex align-items-center">
-                                    <i class="fas fa-user-times mr-2 fa-lg icon-eesc"></i>
-                                    <span>Relatório encerramentos de matrícula</span>
-                                </a>
-                            </li>
-                            @endcan
-                            @can('relatorios')
+                            @can('relatorio')
                             <li class="list-group-item border-0 px-0 py-2">
                                 <a href="{{ url('graduacao/relatorio/enade') }}" class="card-link-item text-decoration-none d-flex align-items-center">
                                     <i class="fas fa-clipboard-check mr-2 fa-lg icon-eesc"></i>
@@ -146,7 +154,7 @@
                                 </a>
                             </li>
                             @endcan
-                            @can('datagrad')
+                            @can('relatorio')
                             <li class="list-group-item border-0 px-0 py-2">
                                 <a href="{{ url('graduacao/relatorio/baixo-rendimento') }}" class="card-link-item text-decoration-none d-flex align-items-center">
                                     <i class="fas fa-level-down-alt mr-2 fa-lg icon-eesc"></i>
@@ -154,7 +162,7 @@
                                 </a>
                             </li>
                             @endcan
-                            @can('datagrad')
+                            @can('relatorio')
                             <li class="list-group-item border-0 px-0 py-2">
                                 <a href="{{ url('graduacao/relatorio/prazo-maximo') }}" class="card-link-item text-decoration-none d-flex align-items-center">
                                     <i class="fas fa-hourglass-end mr-2 fa-lg icon-eesc"></i>
@@ -271,6 +279,7 @@
                 - <b>Relatório Artigo 76 - Baixo rendimento</b>: lista os alunos em situação de desligamento, com menos de 20% de créditos aprovados nos últimos 2 semestres com matrícula até o semestre de apuração selecionado;<br>
                 - <b>Relatório Artigo 76 - Prazo máximo</b>: lista os alunos reativados que ultrapassaram o prazo máximo de duração do curso, indicando os reativados há menos de 4 semestres;<br>
                 - <b>Relatório encerramentos de matrícula</b>: lista os alunos que ultrapassaram o prazo máximo de duração do curso. Esses alunos foram reativados há menos de 4 semestres;<br>
+                - <b>Relatório transferências</b>: lista os alunos de um curso que pediram transferência em um período de anos, com a data, o motivo e o curso/unidade de destino;<br>
                 - <b>Relatório ENADE - Alunos participantes</b>: a partir de uma lista de nomes ou números USP, mostra o curso, a situação e a data de conclusão de cada aluno;<br>
                 - <b>Relatório carga horária acumulada</b>: mostra a carga horária acumulada em carga obrigatória, optativa, estágio, AAC e AEX cumprida por cada aluno de um determinado curso e ano de ingresso selecionado ou informado na lista;<br>
                 - <b>Quadro horário de aulas</b>: mostra os horários de aula de cada disciplina e suas respectivas turmas, filtrado por curso e ano/semestre;<br>        

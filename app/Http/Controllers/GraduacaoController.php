@@ -372,7 +372,7 @@ class GraduacaoController extends Controller
             session()->flashInput($request->input());
         }
 
-        $this->authorize('relatorios');
+        $this->authorize('relatorio');
         UspTheme::activeUrl('graduacao/relatorio/gradehoraria');
 
         $entradas = Tools::limparNomes($request->nusps);  //limpando os números usp na verdade
@@ -629,7 +629,7 @@ class GraduacaoController extends Controller
             session()->flashInput($request->input());
         }
 
-        $this->authorize('relatorio-cgahoralu');
+        $this->authorize('relatorio');
         \UspTheme::activeUrl('graduacao/relatorio/carga-acumulada');
 
         $cursos = Evasao::retornarCodcurNomcur();
@@ -764,7 +764,7 @@ class GraduacaoController extends Controller
 
     public function gradeHorarios(Request $request)
     {
-        $this->authorize('relatorios');
+        $this->authorize('relatorios-depto');
         \UspTheme::activeUrl('graduacao/horarios');
 
         $cursosHabilitacoes = Graduacao::listarTodosCursosHabilitacoes();
@@ -1116,7 +1116,7 @@ class GraduacaoController extends Controller
 
     public function relatorioEncerramentosDeMatricula(Request $request)
     {
-        $this->authorize('relatorios');
+        $this->authorize('relatorio');
         \UspTheme::activeUrl('graduacao/relatorio/encerramento-matricula');
 
         $cursos = collect(Graduacao::listarCursosHabilitacoes())->unique('codcur')->sortBy('nomcur');
@@ -1145,7 +1145,7 @@ class GraduacaoController extends Controller
 
     public function relatorioBaixoRendimento(Request $request)
     {
-        $this->authorize('datagrad');
+        $this->authorize('relatorio');
         UspTheme::activeUrl('graduacao/relatorio/baixo-rendimento');
 
         $anos = range(now()->year, now()->year - 10);
@@ -1174,7 +1174,7 @@ class GraduacaoController extends Controller
 
     public function relatorioPrazoMaximo(Request $request)
     {
-        $this->authorize('datagrad');
+        $this->authorize('relatorio');
         UspTheme::activeUrl('graduacao/relatorio/prazo-maximo');
 
         $anos = range(now()->year, now()->year - 10);
@@ -1203,11 +1203,11 @@ class GraduacaoController extends Controller
 
     public function relatorioEnade(Request $request)
     {
-        if (!$request->old()) { 
+        if (!$request->old()) {
             session()->flashInput($request->input());
         }
 
-        $this->authorize('relatorios');
+        $this->authorize('relatorio');
         UspTheme::activeUrl('graduacao/relatorio/enade');
 
         $alunos = null;
@@ -1250,14 +1250,14 @@ class GraduacaoController extends Controller
             }
 
             $alunos = collect(Graduacao::listarAlunosEnade($codpesValidos))
-                ->sortBy([['nome_aluno', 'asc'], ['nome_curso', 'asc']])
+                ->sortBy('nome_aluno')
                 ->values()
                 ->toArray();
 
             $comGraduacao = collect($alunos)->pluck('numero_usp')->map(fn($c) => (string) $c)->all();
             foreach ($codpesValidos as $codpes) {
                 if (!in_array((string) $codpes, $comGraduacao)) {
-                    $naoEncontrados[] = $codpes . ' - ' . $nomesEncontrados[$codpes] . ' (Sem programa de graduação)';
+                    $naoEncontrados[] = $codpes . ' - ' . $nomesEncontrados[$codpes] . ' (Sem programa/habilitação elegível na graduação)';
                 }
             }
 
@@ -1265,5 +1265,48 @@ class GraduacaoController extends Controller
         }
 
         return view('grad.relatorio-enade', compact('alunos', 'naoEncontrados'));
+    }
+
+    public function relatorioTransferencias(Request $request)
+    {
+        $this->authorize('relatorio');
+        UspTheme::activeUrl('graduacao/relatorio/transferencias');
+
+        $cursos = collect(Graduacao::listarCursosHabilitacoes())->unique('codcur')->sortBy('nomcur');
+        $anos = range(now()->year, now()->year - 15);
+        $anoInicioPadrao = now()->year - 4;
+        $anoFimPadrao = now()->year;
+        $alunos = null;
+
+        if ($request->isMethod('post')) {
+            $request->validate([
+                'codcur' => 'required|integer',
+                'ano_inicio' => 'required|integer|digits:4|between:2000,' . now()->year,
+                'ano_fim' => 'required|integer|digits:4|gte:ano_inicio|lte:' . now()->year,
+            ], [
+                'ano_fim.gte' => 'O ano final deve ser maior ou igual ao ano inicial.',
+            ]);
+
+            $alunos = collect(Graduacao::listarTransferencias(
+                (int) $request->codcur,
+                (int) $request->ano_inicio,
+                (int) $request->ano_fim
+            ))->map(function ($a) {
+                $a['curso_unidade_destino'] = match ($a['destino_tipo']) {
+                    'CURSO' => $a['destino_nome'],
+                    'HABILITACAO' => $a['destino_nome'],
+                    default => 'Destino não localizado na USP',
+                };
+                return $a;
+            })->all();
+        }
+
+        return view('grad.relatorio-transferencias', compact(
+            'cursos',
+            'anos',
+            'anoInicioPadrao',
+            'anoFimPadrao',
+            'alunos'
+        ));
     }
 }

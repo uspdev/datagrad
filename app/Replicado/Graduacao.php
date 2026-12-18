@@ -1807,7 +1807,7 @@ class Graduacao extends GraduacaoReplicado
     }
 
     /**
-     * Relatório ENADE: situação dos alunos 
+     * Relatório ENADE: situação dos alunos
      *
      * @param array $codpes Números USP
      */
@@ -1815,32 +1815,60 @@ class Graduacao extends GraduacaoReplicado
     {
         $codpes = array_values(array_unique(array_filter(array_map('intval', $codpes), fn($c) => $c > 0)));
 
+        if (empty($codpes)) {
+            return [];
+        }
+
         $query = <<<'SQL'
-            SELECT DISTINCT
-                p.codpes AS numero_usp,
-                p.nompes AS nome_aluno,
-                c.nomcur AS nome_curso,
-                CASE pgr.stapgm
-                    WHEN 'A' THEN 'Ativo'
-                    WHEN 'E' THEN 'Encerrado'
-                    WHEN 'T' THEN 'Trancado'
-                    WHEN 'R' THEN 'Reativado'
-                    WHEN 'S' THEN 'Suspenso'
-                    WHEN 'P' THEN 'Pendente'
-                    ELSE pgr.stapgm
-                END AS situacao_aluno,
-                COALESCE(pgr.tipencpgm, hpg.tipenchab) AS motivo_encerramento,
-                CASE
-                    WHEN pgr.stapgm = 'E'
-                        AND (pgr.tipencpgm LIKE '%Conclus%' OR hpg.tipenchab LIKE '%Conclus%')
-                    THEN COALESCE(hpg.dtafim, hpg.dtaclcgru, pgr.dtaini)
-                    ELSE NULL
-                END AS data_conclusao
-            FROM PESSOA p
-            INNER JOIN PROGRAMAGR pgr ON p.codpes = pgr.codpes
-            INNER JOIN HABILPROGGR hpg ON pgr.codpes = hpg.codpes AND pgr.codpgm = hpg.codpgm
-            INNER JOIN CURSOGR c ON hpg.codcur = c.codcur
-            WHERE p.codpes IN (__CODPES__)
+            WITH UltimoVinculo AS (
+                SELECT
+                    p.codpes AS numero_usp,
+                    p.nompes AS nome_aluno,
+                    c.nomcur AS nome_curso,
+                    h.nomhab AS nome_habilitacao,
+                    hpg.dtaini AS data_inicio,
+                    CASE pgr.stapgm
+                        WHEN 'A' THEN 'Ativo'
+                        WHEN 'E' THEN 'Encerrado'
+                        WHEN 'T' THEN 'Trancado'
+                        WHEN 'R' THEN 'Reativado'
+                        WHEN 'S' THEN 'Suspenso'
+                        WHEN 'P' THEN 'Pendente'
+                        ELSE pgr.stapgm
+                    END AS situacao_aluno,
+                    COALESCE(pgr.tipencpgm, hpg.tipenchab) AS motivo_encerramento,
+                    CASE
+                        WHEN pgr.stapgm = 'E'
+                            AND (pgr.tipencpgm LIKE '%Conclus%' OR hpg.tipenchab LIKE '%Conclus%')
+                        THEN COALESCE(hpg.dtafim, hpg.dtaclcgru, pgr.dtaini)
+                        ELSE NULL
+                    END AS data_conclusao,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY p.codpes
+                        ORDER BY
+                            CASE WHEN pgr.stapgm = 'A' THEN 0 ELSE 1 END ASC,
+                            hpg.dtaini DESC,
+                            pgr.codpgm DESC
+                    ) AS rn
+                FROM PESSOA p
+                INNER JOIN PROGRAMAGR pgr ON p.codpes = pgr.codpes
+                INNER JOIN HABILPROGGR hpg ON pgr.codpes = hpg.codpes AND pgr.codpgm = hpg.codpgm
+                INNER JOIN CURSOGR c ON hpg.codcur = c.codcur
+                INNER JOIN HABILITACAOGR h ON hpg.codcur = h.codcur AND hpg.codhab = h.codhab
+                WHERE p.codpes IN (__CODPES__)
+                AND (hpg.codcur <> 18023 OR hpg.codhab = 0)
+            )
+            SELECT
+                numero_usp,
+                nome_aluno,
+                nome_curso,
+                nome_habilitacao,
+                data_inicio,
+                situacao_aluno,
+                motivo_encerramento,
+                data_conclusao
+            FROM UltimoVinculo
+            WHERE rn = 1
             ORDER BY nome_aluno
             SQL;
 
@@ -1851,5 +1879,232 @@ class Graduacao extends GraduacaoReplicado
         }
 
         return $resultado;
+    }
+
+    /**
+     * Lista alunos que solicitaram transferência (Interna ou USP) em um intervalo de anos em um determinado curso.
+     *
+     * @param int $codcur
+     * @param int $anoInicio
+     * @param int $anoFim
+     * @return array
+     */
+    public static function listarTransferencias(int $codcur, int $anoInicio, int $anoFim): array
+    {
+        $query = <<<'SQL'
+            SELECT DISTINCT
+                p.codpes AS numero_usp,
+                p.nompes AS nome_aluno,
+                CONVERT(VARCHAR(10), pgr_orig.dtaing, 103) AS data_ingresso,
+                CONVERT(VARCHAR(10), COALESCE(hpg_orig.dtafim, hist_orig.dtaoco), 103) AS data_transferencia,
+
+                RTRIM(COALESCE(
+                    CASE WHEN pgr_orig.tipencpgm LIKE '%Transfer%' THEN pgr_orig.tipencpgm END,
+                    CASE WHEN hpg_orig.tipenchab LIKE '%Transfer%' THEN hpg_orig.tipenchab END,
+                    hist_orig.motstapgm
+                )) AS motivo_transferencia,
+
+                CASE
+                    WHEN LTRIM(RTRIM(ISNULL(DestinoCurso.nome_curso_dest, ''))) <> '' THEN 'CURSO'
+                    WHEN LTRIM(RTRIM(ISNULL(DestinoHabInterna.nome_curso_dest, ''))) <> '' THEN 'HABILITACAO'
+                    WHEN LTRIM(RTRIM(ISNULL(DestinoVinculo.nome_curso_dest, ''))) <> '' THEN 'CURSO'
+                    WHEN UPPER(ISNULL(pgr_orig.tipencpgm, '')) LIKE '%EXTERNA%'
+                      OR UPPER(ISNULL(hpg_orig.tipenchab, '')) LIKE '%EXTERNA%'
+                      OR UPPER(ISNULL(hist_orig.motstapgm, '')) LIKE '%EXTERNA%' THEN 'EXTERNA'
+                    ELSE 'NAO_LOCALIZADO'
+                END AS destino_tipo,
+
+                CASE
+                    -- 1º: Destino encontrado na PROGRAMAGR
+                    WHEN LTRIM(RTRIM(ISNULL(DestinoCurso.nome_curso_dest, ''))) <> '' THEN
+                        RTRIM(DestinoCurso.nome_curso_dest)
+                        + CASE
+                            WHEN LTRIM(RTRIM(ISNULL(DestinoCurso.nome_hab_dest, ''))) <> ''
+                            THEN ' - ' + RTRIM(DestinoCurso.nome_hab_dest)
+                            ELSE ''
+                          END
+                        + CASE
+                            WHEN LTRIM(RTRIM(ISNULL(DestinoCurso.sigla_unidade_dest, ''))) <> ''
+                            THEN ' (' + RTRIM(DestinoCurso.sigla_unidade_dest) + ')'
+                            ELSE ''
+                          END
+
+                    -- 2º: Transferência Interna (mesmo programa, nova habilitação)
+                    WHEN LTRIM(RTRIM(ISNULL(DestinoHabInterna.nome_curso_dest, ''))) <> '' THEN
+                        RTRIM(DestinoHabInterna.nome_curso_dest)
+                        + CASE
+                            WHEN LTRIM(RTRIM(ISNULL(DestinoHabInterna.nome_hab_dest, ''))) <> ''
+                            THEN ' - ' + RTRIM(DestinoHabInterna.nome_hab_dest)
+                            ELSE ''
+                          END
+                        + CASE
+                            WHEN LTRIM(RTRIM(ISNULL(DestinoHabInterna.sigla_unidade_dest, ''))) <> ''
+                            THEN ' (' + RTRIM(DestinoHabInterna.sigla_unidade_dest) + ')'
+                            ELSE ''
+                          END
+
+                    -- 3º: Fallback na VINCULOPESSOAUSP
+                    WHEN LTRIM(RTRIM(ISNULL(DestinoVinculo.nome_curso_dest, ''))) <> '' THEN
+                        RTRIM(DestinoVinculo.nome_curso_dest)
+                        + CASE
+                            WHEN LTRIM(RTRIM(ISNULL(DestinoVinculo.nome_hab_dest, ''))) <> ''
+                            THEN ' - ' + RTRIM(DestinoVinculo.nome_hab_dest)
+                            ELSE ''
+                          END
+                        + CASE
+                            WHEN LTRIM(RTRIM(ISNULL(DestinoVinculo.sigla_unidade_dest, ''))) <> ''
+                            THEN ' (' + RTRIM(DestinoVinculo.sigla_unidade_dest) + ')'
+                            ELSE ''
+                          END
+
+                    ELSE NULL
+                END AS destino_nome,
+
+                -- Situação atual no curso de destino
+                CASE
+                    WHEN LTRIM(RTRIM(ISNULL(DestinoCurso.nome_curso_dest, ''))) <> '' THEN
+                        CASE LTRIM(RTRIM(DestinoCurso.stapgm_dest))
+                            WHEN 'A' THEN 'Ativo'
+                            WHEN 'T' THEN 'Trancado'
+                            WHEN 'R' THEN 'Reativado'
+                            WHEN 'S' THEN 'Suspenso'
+                            WHEN 'P' THEN 'Pendente'
+                            WHEN 'E' THEN
+                                CASE
+                                    WHEN LTRIM(RTRIM(ISNULL(DestinoCurso.tipencpgm_dest, ''))) <> ''
+                                    THEN 'Encerrado (' + RTRIM(DestinoCurso.tipencpgm_dest) + ')'
+                                    ELSE 'Encerrado'
+                                END
+                            ELSE ISNULL(RTRIM(DestinoCurso.stapgm_dest), 'Não informado')
+                        END
+
+                    WHEN LTRIM(RTRIM(ISNULL(DestinoHabInterna.nome_curso_dest, ''))) <> '' THEN
+                        CASE LTRIM(RTRIM(pgr_orig.stapgm))
+                            WHEN 'A' THEN 'Ativo'
+                            WHEN 'T' THEN 'Trancado'
+                            WHEN 'R' THEN 'Reativado'
+                            WHEN 'S' THEN 'Suspenso'
+                            WHEN 'P' THEN 'Pendente'
+                            WHEN 'E' THEN
+                                CASE
+                                    WHEN LTRIM(RTRIM(ISNULL(pgr_orig.tipencpgm, ''))) <> ''
+                                    THEN 'Encerrado (' + RTRIM(pgr_orig.tipencpgm) + ')'
+                                    ELSE 'Encerrado'
+                                END
+                            ELSE ISNULL(RTRIM(pgr_orig.stapgm), 'Não informado')
+                        END
+
+                    WHEN LTRIM(RTRIM(ISNULL(DestinoVinculo.nome_curso_dest, ''))) <> '' THEN
+                        CASE LTRIM(RTRIM(DestinoVinculo.sitatl_dest))
+                            WHEN 'A' THEN 'Ativo'
+                            WHEN 'D' THEN 'Desativado / Encerrado'
+                            WHEN 'P' THEN 'Pendente'
+                            ELSE ISNULL(RTRIM(DestinoVinculo.sitatl_dest), 'Não informado')
+                        END
+
+                    ELSE NULL
+                END AS situacao_destino
+
+            FROM PROGRAMAGR pgr_orig
+            INNER JOIN PESSOA p
+                ON pgr_orig.codpes = p.codpes
+            INNER JOIN HABILPROGGR hpg_orig
+                ON pgr_orig.codpes = hpg_orig.codpes
+                AND pgr_orig.codpgm = hpg_orig.codpgm
+            LEFT JOIN HISTPROGGR hist_orig
+                ON pgr_orig.codpes = hist_orig.codpes
+                AND pgr_orig.codpgm = hist_orig.codpgm
+                AND hist_orig.stapgm = 'E'
+
+            -- 1. Busca destino em OUTRO programa na USP (PROGRAMAGR)
+            OUTER APPLY (
+                SELECT TOP 1
+                    c_dest.nomcur AS nome_curso_dest,
+                    hab_dest.nomhab AS nome_hab_dest,
+                    u_dest.sglund AS sigla_unidade_dest,
+                    pgr_dest.stapgm AS stapgm_dest,
+                    pgr_dest.tipencpgm AS tipencpgm_dest
+                FROM PROGRAMAGR pgr_dest
+                INNER JOIN HABILPROGGR hpg_dest
+                    ON pgr_dest.codpes = hpg_dest.codpes
+                    AND pgr_dest.codpgm = hpg_dest.codpgm
+                INNER JOIN CURSOGR c_dest
+                    ON hpg_dest.codcur = c_dest.codcur
+                LEFT JOIN HABILITACAOGR hab_dest
+                    ON hpg_dest.codcur = hab_dest.codcur
+                    AND hpg_dest.codhab = hab_dest.codhab
+                LEFT JOIN UNIDADE u_dest
+                    ON c_dest.codclg = u_dest.codund
+                WHERE pgr_dest.codpes = pgr_orig.codpes
+                  AND pgr_dest.codpgm > pgr_orig.codpgm
+                  AND pgr_dest.dtaing >= pgr_orig.dtaing
+                ORDER BY pgr_dest.codpgm ASC, hpg_dest.dtaini ASC
+            ) DestinoCurso
+
+            -- 2. Busca destino no MESMO programa (Transferência Interna)
+            OUTER APPLY (
+                SELECT TOP 1
+                    c_int.nomcur AS nome_curso_dest,
+                    hab_int.nomhab AS nome_hab_dest,
+                    u_int.sglund AS sigla_unidade_dest
+                FROM HABILPROGGR hpg_int
+                INNER JOIN CURSOGR c_int
+                    ON hpg_int.codcur = c_int.codcur
+                LEFT JOIN HABILITACAOGR hab_int
+                    ON hpg_int.codcur = hab_int.codcur
+                    AND hpg_int.codhab = hab_int.codhab
+                LEFT JOIN UNIDADE u_int
+                    ON c_int.codclg = u_int.codund
+                WHERE hpg_int.codpes = hpg_orig.codpes
+                  AND hpg_int.codpgm = hpg_orig.codpgm
+                  AND (hpg_int.codhab <> hpg_orig.codhab OR hpg_int.dtaini > hpg_orig.dtaini)
+                ORDER BY hpg_int.dtaini ASC
+            ) DestinoHabInterna
+
+            -- 3. Busca destino na VINCULOPESSOAUSP
+            OUTER APPLY (
+                SELECT TOP 1
+                    c_vin.nomcur AS nome_curso_dest,
+                    hab_vin.nomhab AS nome_hab_dest,
+                    u_vin.sglund AS sigla_unidade_dest,
+                    v_dest.sitatl AS sitatl_dest
+                FROM VINCULOPESSOAUSP v_dest
+                LEFT JOIN CURSOGR c_vin
+                    ON v_dest.codcurgrd = c_vin.codcur
+                LEFT JOIN HABILITACAOGR hab_vin
+                    ON v_dest.codcurgrd = hab_vin.codcur
+                    AND v_dest.codhab = hab_vin.codhab
+                LEFT JOIN UNIDADE u_vin
+                    ON v_dest.codclg = u_vin.codund
+                WHERE v_dest.codpes = pgr_orig.codpes
+                  AND v_dest.tipvin = 'ALUNOGR'
+                  AND v_dest.codcurgrd IS NOT NULL
+                  AND v_dest.codcurgrd <> hpg_orig.codcur
+                  AND v_dest.dtainivin >= COALESCE(hpg_orig.dtafim, hist_orig.dtaoco, pgr_orig.dtaing)
+                ORDER BY v_dest.dtainivin ASC
+            ) DestinoVinculo
+
+            WHERE hpg_orig.codcur = :codcur
+              AND YEAR(COALESCE(hpg_orig.dtafim, hist_orig.dtaoco)) BETWEEN :ano_ini AND :ano_fim
+              AND (
+                  (pgr_orig.stapgm = 'E' AND pgr_orig.tipencpgm LIKE '%Transfer%')
+                  OR (hpg_orig.tipenchab LIKE '%Transfer%')
+                  OR (hist_orig.stapgm = 'E' AND hist_orig.motstapgm LIKE '%Transfer%')
+              )
+              AND UPPER(ISNULL(pgr_orig.tipencpgm, '')) NOT LIKE '%EXTERNA%'
+              AND UPPER(ISNULL(hpg_orig.tipenchab, '')) NOT LIKE '%EXTERNA%'
+              AND UPPER(ISNULL(hist_orig.motstapgm, '')) NOT LIKE '%EXTERNA%'
+              AND ISNULL(pgr_orig.tipencpgm, '') NOT LIKE '%Conclus%'
+              AND ISNULL(pgr_orig.tipencpgm, '') NOT LIKE '%Desist%'
+              AND ISNULL(pgr_orig.tipencpgm, '') NOT LIKE '%Cancelamento%'
+
+            ORDER BY nome_aluno
+            SQL;
+
+        return DB::fetchAll($query, [
+            'codcur'  => $codcur,
+            'ano_ini' => $anoInicio,
+            'ano_fim' => $anoFim,
+        ]);
     }
 }

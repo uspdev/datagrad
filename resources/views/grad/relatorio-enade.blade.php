@@ -3,7 +3,7 @@
 @section('content')
   <h4>Relatório ENADE - Alunos participantes</h4>
   <div>
-    Lista o curso, a situação e a data de conclusão dos alunos da lista informada.
+    Lista o curso, habilitação, data de início, situação e data de conclusão do vínculo mais recente dos alunos informados.
   </div>
 
   <form method="POST" action="">
@@ -35,6 +35,8 @@
           <th>Nº USP</th>
           <th>Nome</th>
           <th>Curso</th>
+          <th>Habilitação</th>
+          <th>Data de início</th>
           <th>Situação</th>
           <th>Motivo do encerramento</th>
           <th>Data de conclusão</th>
@@ -43,12 +45,17 @@
       <tbody>
         @foreach ($alunos as $aluno)
           @php
+            $dtInicio = !empty($aluno['data_inicio']) ? \Carbon\Carbon::parse($aluno['data_inicio']) : null;
             $dtConclusao = !empty($aluno['data_conclusao']) ? \Carbon\Carbon::parse($aluno['data_conclusao']) : null;
           @endphp
           <tr>
             <td>{{ $aluno['numero_usp'] }}</td>
             <td>{{ $aluno['nome_aluno'] }}</td>
             <td>{{ $aluno['nome_curso'] }}</td>
+            <td>{{ $aluno['nome_habilitacao'] ?: '-' }}</td>
+            <td data-order="{{ $dtInicio?->format('Y-m-d') }}">
+              {{ $dtInicio ? $dtInicio->format('d/m/Y') : '-' }}
+            </td>
             <td>{{ $aluno['situacao_aluno'] }}</td>
             <td>{{ $aluno['motivo_encerramento'] ?: '-' }}</td>
             <td data-order="{{ $dtConclusao?->format('Y-m-d') }}">
@@ -60,7 +67,7 @@
     </table>
   @elseif (!is_null($alunos))
     <hr>
-    <div class="alert alert-info">Nenhum aluno com programa de graduação foi encontrado para a lista informada.</div>
+    <div class="alert alert-info">Nenhum aluno com programa/habilitação elegível na graduação foi encontrado para a lista informada.</div>
   @endif
 
 @endsection
